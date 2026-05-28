@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] — 2026-05-28
+
+### Added
+- New companion **`image-generation` skill** shipping under `skills/`.
+  Teaches Claude when to pick which model, prompt-engineering tips for
+  Nano Banana / GPT Image, aspect-ratio guidance per use case, and image
+  editing workflows. Installable into any Claude Code instance by copying
+  the folder into `~/.claude/skills/`.
+- Tool docstring now includes a quick decision tree (which model for
+  which job) and core prompt tips. Same content is always visible to
+  any Claude calling the tool, with or without the skill installed.
+
+### Notes
+- No breaking changes. Tool signature, env vars and on-disk output
+  paths are unchanged. Existing `~/.claude.json` configs keep working
+  as-is.
+
 ## [0.2.0] — 2026-05-28
 
 ### Added

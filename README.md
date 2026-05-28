@@ -296,6 +296,44 @@ without leaving your chat.
 
 ---
 
+## Companion skill: `image-generation`
+
+This repo ships with an optional companion **skill** at
+[`skills/image-generation/SKILL.md`](./skills/image-generation/SKILL.md).
+Drop it into `~/.claude/skills/` and any Claude session on that machine
+will pick up:
+
+- A decision tree for picking the right model per use case
+- Prompt-engineering tips specific to Nano Banana / GPT Image
+- Aspect-ratio guidance per use case (article hero, social, mobile, …)
+- Common pitfalls (text-in-image, watermark behaviour, consistent
+  characters)
+- Mappings from typical user requests to concrete tool calls
+
+The skill is independent of the MCP — installing one without the other
+is fine.
+
+### Install the skill
+
+```bash
+git clone --depth=1 https://github.com/tem11134v2-cmd/openrouter-image-mcp /tmp/oi
+mkdir -p ~/.claude/skills
+cp -r /tmp/oi/skills/image-generation ~/.claude/skills/
+```
+
+Restart Claude Code. The skill auto-activates when the user mentions
+generating/illustrating/drawing/editing images.
+
+### Companion repo for publishing
+
+If you also want to **publish** generated images to a CDN with ready-
+to-embed optimised URLs, see the sibling project:
+<https://github.com/tem11134v2-cmd/cloudinary-publish-mcp>. It ships a
+separate MCP (`publish_image`) and a separate `image-publishing` skill
+that builds on top of this one.
+
+---
+
 ## Development
 
 Local checkout and editable install:

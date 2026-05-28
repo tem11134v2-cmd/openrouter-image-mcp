@@ -187,6 +187,27 @@ def generate_image(
     API with ``modalities=["image","text"]`` and accept image inputs for
     editing/conditioning.
 
+    Quick decision tree
+    -------------------
+    * Hero/feature illustration for an article  → ``nb2`` (default)
+    * Need 2 variations in one go               → ``pro`` (returns 2)
+    * Throwaway draft / many iterations         → ``flash`` or ``gpt-mini``
+    * Publication-grade photoreal final         → ``gpt-pro``
+    * "ChatGPT-look" stylised illustration      → ``gpt``
+    * Text rendered inside the image            → ``nb2`` or ``pro`` (best
+      text engines; OpenAI models often distort small text)
+
+    Prompt tips
+    -----------
+    * Nano Banana favours *concrete* prompts: name the subject, the style,
+      the lighting, and the composition. Vague prompts return generic stock.
+    * For consistent characters across multiple calls, pass the previous
+      output as ``input_image_path`` plus an explicit instruction
+      ("same character, new pose: …").
+    * Keep aspect_ratio explicit — Gemini does not auto-detect intent.
+    * Avoid asking for "no text" — sometimes triggers watermark behaviour.
+      Instead: "clean composition, no captions, no labels".
+
     Parameters
     ----------
     prompt:
