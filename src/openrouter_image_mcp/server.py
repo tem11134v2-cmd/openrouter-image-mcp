@@ -1,13 +1,15 @@
 """OpenRouter Image MCP server.
 
-Exposes one tool — `generate_image` — that calls Google's Nano Banana
-(Gemini 3.1 Flash Image / Gemini 3 Pro Image) via OpenRouter's
-OpenAI-compatible chat completions endpoint, decodes the base64 image
-from the response and saves it to disk.
+Exposes one tool — `generate_image` — that calls Google Nano Banana and
+OpenAI GPT Image models via OpenRouter's images endpoint
+(``POST /api/v1/images``), decodes the base64 image from the response and
+saves it to disk.
 
 Env vars
 --------
 OPENROUTER_API_KEY  — required, your OpenRouter key (sk-or-v1-...)
+OPENROUTER_BASE_URL — optional, API base or your own proxy (default:
+                      https://openrouter.ai/api/v1)
 OUTPUT_DIR          — optional, where to save images (default:
                       ~/openrouter-images)
 HTTP_REFERER        — optional, attribution header
@@ -40,17 +42,17 @@ logging.basicConfig(
 # Configuration
 # ---------------------------------------------------------------------------
 
-OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
+OPENROUTER_URL = os.environ.get("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/") + "/images"
 
 MODEL_MAP: dict[str, str] = {
     # --- Google / Nano Banana ----------------------------------------
-    "nb2":       "google/gemini-3.1-flash-image-preview",   # default,  ~$0.07/img
-    "pro":       "google/gemini-3-pro-image-preview",       # ~$0.07/img — often returns 2 images per call
-    "flash":     "google/gemini-2.5-flash-image",           # legacy NB1, cheapest Google option
+    "nb2":       "google/gemini-nano-banana-2.1",           # default,  ~$0.045/img
+    "pro":       "google/gemini-nano-banana-3",             # newest,   ~$0.04/img
+    "flash":     "google/gemini-3.1-flash-lite-image",      # fastest and cheapest, ~$0.035/img
     # --- OpenAI / GPT Image -----------------------------------------
-    "gpt-mini":  "openai/gpt-5-image-mini",                 # ~$0.04/img — cheapest tested
-    "gpt":       "openai/gpt-5-image",                      # mid-tier OpenAI
-    "gpt-pro":   "openai/gpt-5.4-image-2",                  # top-tier OpenAI
+    "gpt-mini":  "openai/gpt-image-2.6-flare",              # ~$0.03-0.09/img (kept for old callers, same as gpt)
+    "gpt":       "openai/gpt-image-2.6-flare",              # products, transparent background
+    "gpt-pro":   "openai/gpt-image-2.6-sunburst",           # ~$0.05/img, slowest (~40 s)
     # Pass-through is also supported — any "provider/model-id" string is
     # forwarded as-is to OpenRouter.
 }
@@ -83,42 +85,30 @@ def _resolve_model(model_tier: str) -> str:
     raise ValueError(
         f"Unknown model_tier {model_tier!r}. "
         f"Use one of {list(MODEL_MAP)} or a full OpenRouter model id "
-        f"(e.g. 'google/gemini-3.1-flash-image-preview')."
+        f"(e.g. 'google/gemini-nano-banana-2.1')."
     )
 
 
-def _build_messages(
+def _build_body(
+    model_id: str,
     prompt: str,
     aspect_ratio: str | None,
     input_image_path: str | None,
-) -> list[dict[str, Any]]:
-    """Build the OpenAI-style messages payload, optionally with an input image."""
-    parts: list[dict[str, Any]] = []
-
-    # Aspect ratio: Gemini through OpenRouter doesn't have a structured field,
-    # so we prefix the prompt with an explicit instruction.
-    text = prompt
+) -> dict[str, Any]:
+    """Request body for the images endpoint, optionally with an input image."""
+    body: dict[str, Any] = {"model": model_id, "prompt": prompt}
     if aspect_ratio:
-        text = f"Aspect ratio: {aspect_ratio}. {prompt}"
-
-    parts.append({"type": "text", "text": text})
-
+        body["aspect_ratio"] = aspect_ratio
     if input_image_path:
         path = Path(input_image_path)
         if not path.is_file():
             raise FileNotFoundError(f"Input image not found: {path}")
         mime = mimetypes.guess_type(path.name)[0] or "image/png"
         data = base64.b64encode(path.read_bytes()).decode("ascii")
-        parts.append(
-            {
-                "type": "image_url",
-                "image_url": {"url": f"data:{mime};base64,{data}"},
-            }
-        )
-
-    # OpenRouter accepts either string or list content; we always send list
-    # so we can mix text + image consistently.
-    return [{"role": "user", "content": parts}]
+        body["input_references"] = [
+            {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}"}}
+        ]
+    return body
 
 
 _MIME_TO_EXT = {
@@ -127,41 +117,26 @@ _MIME_TO_EXT = {
     "image/jpg": ".jpg",
     "image/webp": ".webp",
     "image/gif": ".gif",
+    "image/svg+xml": ".svg",
 }
 
 
 def _extract_images(payload: dict[str, Any]) -> list[tuple[bytes, str]]:
-    """Pull (bytes, file_extension) tuples out of the OpenRouter response.
+    """Pull (bytes, file_extension) tuples out of ``data[*].b64_json``.
 
-    OpenRouter returns images as data URLs in
-    ``choices[0].message.images[*].image_url.url`` with a mime hint in the
-    URL itself (e.g. ``data:image/jpeg;base64,...``). We honour that hint
-    instead of hard-coding ``.png`` — Nano Banana 2 in practice often
-    returns JPEG.
+    The extension follows ``media_type``: Google models return JPEG, OpenAI
+    models return PNG.
     """
     images_out: list[tuple[bytes, str]] = []
-    choices = payload.get("choices") or []
-    if not choices:
-        return images_out
-
-    message = choices[0].get("message") or {}
-    images = message.get("images") or []
-
-    for entry in images:
-        url = (entry or {}).get("image_url", {}).get("url", "")
-        if not url.startswith("data:"):
+    for entry in payload.get("data") or []:
+        b64 = (entry or {}).get("b64_json")
+        if not b64:
             continue
-        try:
-            header, b64 = url.split(",", 1)
-        except ValueError:
-            continue
-        mime = header.split(";", 1)[0].removeprefix("data:") or "image/png"
-        ext = _MIME_TO_EXT.get(mime.lower(), ".png")
+        ext = _MIME_TO_EXT.get((entry.get("media_type") or "image/png").lower(), ".png")
         try:
             images_out.append((base64.b64decode(b64), ext))
         except (base64.binascii.Error, ValueError):
             logger.warning("Skipping malformed base64 image entry")
-
     return images_out
 
 
@@ -183,19 +158,16 @@ def generate_image(
 ) -> dict[str, Any]:
     """Generate (or edit) an image via OpenRouter image-gen models.
 
-    All listed models speak the same OpenAI-compatible chat-completions
-    API with ``modalities=["image","text"]`` and accept image inputs for
-    editing/conditioning.
+    All listed models use the same images endpoint and accept an input image
+    for editing/conditioning.
 
     Quick decision tree
     -------------------
     * Hero/feature illustration for an article  → ``nb2`` (default)
-    * Need 2 variations in one go               → ``pro`` (returns 2)
-    * Throwaway draft / many iterations         → ``flash`` or ``gpt-mini``
-    * Publication-grade photoreal final         → ``gpt-pro``
-    * "ChatGPT-look" stylised illustration      → ``gpt``
-    * Text rendered inside the image            → ``nb2`` or ``pro`` (best
-      text engines; OpenAI models often distort small text)
+    * Throwaway draft / many iterations         → ``flash``
+    * Newest Google model                       → ``pro``
+    * Product shot, transparent background      → ``gpt``
+    * Polished photoreal final                  → ``gpt-pro`` (slowest)
 
     Prompt tips
     -----------
@@ -215,28 +187,23 @@ def generate_image(
         is also provided.
     model:
         Short alias or a full OpenRouter model id. Supported aliases
-        (observed cost per image as of May 2026):
+        (observed cost per image, December 2026):
 
           Google / Nano Banana
-            * ``nb2``       — Gemini 3.1 Flash Image (DEFAULT, ~$0.07/img,
-                              fast, good text rendering, supports grounding)
-            * ``pro``       — Gemini 3 Pro Image (~$0.07/img per image,
-                              but often returns 2 images per call → ~$0.14
-                              total; best for complex compositions)
-            * ``flash``     — Gemini 2.5 Flash Image (legacy NB1, cheapest
-                              Google option, lower quality)
+            * ``nb2``       — Nano Banana 2.1 (DEFAULT, ~$0.045)
+            * ``pro``       — Nano Banana 3 (~$0.04)
+            * ``flash``     — Gemini 3.1 Flash Lite Image (~$0.035, fastest)
 
           OpenAI / GPT Image
-            * ``gpt-mini``  — gpt-5-image-mini (~$0.04/img, cheapest tested)
-            * ``gpt``       — gpt-5-image (mid tier)
-            * ``gpt-pro``   — gpt-5.4-image-2 (top OpenAI quality)
+            * ``gpt``       — GPT Image 2.6 Flare (~$0.03–0.09)
+            * ``gpt-mini``  — same model as ``gpt``
+            * ``gpt-pro``   — GPT Image 2.6 Sunburst (~$0.05, ~40 s)
 
-        You can also pass any full OpenRouter model id (e.g.
-        ``"openai/gpt-5-image"``) and it will be forwarded as-is.
+        You can also pass any full OpenRouter image model id and it will be
+        forwarded as-is.
     aspect_ratio:
         Optional aspect ratio hint — one of 1:1, 2:3, 3:2, 3:4, 4:3, 4:5,
-        5:4, 9:16, 16:9, 21:9. Injected as a prefix into the prompt because
-        the chat-completions API does not have a structured field for it.
+        5:4, 9:16, 16:9, 21:9.
     output_path:
         Where to save. Three modes:
           * Full file path with extension → exact location (multiple images
@@ -270,13 +237,7 @@ def generate_image(
         )
 
     model_id = _resolve_model(model)
-    messages = _build_messages(prompt, aspect_ratio, input_image_path)
-
-    body: dict[str, Any] = {
-        "model": model_id,
-        "messages": messages,
-        "modalities": ["image", "text"],
-    }
+    body = _build_body(model_id, prompt, aspect_ratio, input_image_path)
 
     headers = {
         "Authorization": f"Bearer {api_key}",
@@ -319,16 +280,7 @@ def generate_image(
     payload = resp.json()
     images = _extract_images(payload)
     if not images:
-        # Surface assistant text — useful when the model refuses or chatters.
-        text_reply = (
-            (payload.get("choices") or [{}])[0]
-            .get("message", {})
-            .get("content", "")
-        )
-        raise RuntimeError(
-            "OpenRouter returned no images. Assistant text: "
-            f"{text_reply!r}"
-        )
+        raise RuntimeError(f"OpenRouter returned no images: {resp.text[:500]}")
 
     # ---- Save to disk ---------------------------------------------------
     out_paths = _write_images(

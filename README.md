@@ -38,29 +38,26 @@ just pop in your OpenRouter key and go.
 
 ## Models
 
-All six models speak the same chat-completions + `modalities` API, so
+All models use OpenRouter's images endpoint (`POST /api/v1/images`), so
 adding/removing them is a one-line change.
 
 | Alias | OpenRouter id | ~Cost per image | Notes |
 |---|---|---|---|
-| `nb2` (default) | `google/gemini-3.1-flash-image-preview` | **$0.07** | Balanced quality/speed; good text rendering; supports Google-Search grounding upstream |
-| `pro` | `google/gemini-3-pro-image-preview` | **$0.07** each, **typically returns 2** (≈ $0.14 / call) | Best for complex compositions; multi-image variations included |
-| `flash` | `google/gemini-2.5-flash-image` | **$0.04** | Legacy Nano Banana 1; lower resolution; cheapest Google option |
-| `gpt-mini` | `openai/gpt-5-image-mini` | **$0.04** | Cheapest OpenAI tier; returns PNG |
-| `gpt` | `openai/gpt-5-image` | **$0.18** | Mid-tier OpenAI; polished "ChatGPT look" |
-| `gpt-pro` | `openai/gpt-5.4-image-2` | **$0.22** | Top-tier OpenAI quality; the most expensive option |
+| `nb2` (default) | `google/gemini-nano-banana-2.1` | **$0.045** | Balanced quality/speed; good text rendering |
+| `pro` | `google/gemini-nano-banana-3` | **$0.04** | Newest Google model |
+| `flash` | `google/gemini-3.1-flash-lite-image` | **$0.035** | Fastest and cheapest |
+| `gpt`, `gpt-mini` | `openai/gpt-image-2.6-flare` | **$0.03–0.09** | Products, transparent background; returns PNG |
+| `gpt-pro` | `openai/gpt-image-2.6-sunburst` | **$0.05** | Polished photoreal look; slowest (~40 s) |
 
 Costs are real observed amounts from the OpenRouter usage API at the
 time of testing. Token-based, so they vary slightly per prompt.
 
 **Picking a model:**
 
-- Quick draft / prototype → `flash` or `gpt-mini`
 - Default for everyday work → `nb2`
-- Need text *inside* the image rendered cleanly → `nb2` or `pro`
-- Want a couple of variations in one shot → `pro`
-- Hero asset for publication, want maximum fidelity → `gpt-pro`
-- Want the recognisable "ChatGPT" aesthetic → `gpt`
+- Quick draft / prototype → `flash`
+- Product shot or transparent background → `gpt`
+- Polished photoreal final → `gpt-pro`
 
 ---
 
@@ -216,7 +213,7 @@ parameters:
 | Parameter | Type | Default | Description |
 |---|---|---|---|
 | `prompt` | string | *required* | Image description, or an edit instruction when `input_image_path` is set |
-| `model` | string | `"nb2"` | Alias from the table above, or any full OpenRouter model id like `"google/gemini-3.1-flash-image-preview"` |
+| `model` | string | `"nb2"` | Alias from the table above, or any full OpenRouter model id like `"google/gemini-nano-banana-2.1"` |
 | `aspect_ratio` | string \| null | `null` | One of `1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `4:5`, `5:4`, `9:16`, `16:9`, `21:9`. Injected as a prefix into the prompt because chat-completions has no structured field for it. |
 | `output_path` | string \| null | `null` | • Full file path with extension → exact location (multi-image gets `_2`, `_3` suffix). <br>• Directory path (trailing slash or no extension) → auto-named file inside. <br>• `null` → `OUTPUT_DIR` env var, or `~/openrouter-images` |
 | `filename_prefix` | string \| null | `null` | Custom stem for auto-generated filenames. Default: slug of the prompt + timestamp |
@@ -227,7 +224,7 @@ parameters:
 ```json
 {
   "file_paths": ["C:/.../image.jpg", "C:/.../image_2.jpg"],
-  "model_id": "google/gemini-3.1-flash-image-preview",
+  "model_id": "google/gemini-nano-banana-2.1",
   "prompt": "...",
   "aspect_ratio": "16:9",
   "image_count": 2,
@@ -289,8 +286,8 @@ the server picks it up the same way.
 
 ## Costs in practice
 
-A round number for budgeting: **$5 of credits ≈ 70 calls on `nb2`**
-or ≈ 20 calls on `gpt-pro`. We deliberately kept the per-call
+A round number for budgeting: **$5 of credits ≈ 110 calls on `nb2`**
+or ≈ 55 or more calls on `gpt`. We deliberately kept the per-call
 metadata in the response (`usage.cost`) so you can audit spend
 without leaving your chat.
 

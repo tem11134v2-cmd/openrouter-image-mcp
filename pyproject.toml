@@ -1,7 +1,7 @@
 [project]
 name = "openrouter-image-mcp"
-version = "0.3.0"
-description = "Local MCP server for image generation via OpenRouter (Nano Banana 2 / Pro)"
+version = "0.4.0"
+description = "Local MCP server for image generation via OpenRouter (Nano Banana, GPT Image)"
 requires-python = ">=3.11"
 dependencies = [
     "mcp[cli]>=1.2.0",

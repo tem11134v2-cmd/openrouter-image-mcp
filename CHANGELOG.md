@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] — 2026-12-29
+
+### Changed
+- Models updated: the previous Gemini preview and GPT-5 image ids were
+  removed from OpenRouter and returned 404. Aliases are unchanged and now
+  point to Nano Banana 2.1 (`nb2`), Nano Banana 3 (`pro`), Gemini 3.1 Flash
+  Lite Image (`flash`), GPT Image 2.6 Flare (`gpt`, `gpt-mini`) and
+  GPT Image 2.6 Sunburst (`gpt-pro`).
+- Requests go to `POST /api/v1/images` instead of chat completions: GPT
+  Image 2.6 is only served there. `aspect_ratio` is now a real request field
+  instead of a prompt prefix.
+
+### Added
+- `OPENROUTER_BASE_URL` — optional API base, for example your own proxy.
+
 ## [0.3.0] — 2026-05-28
 
 ### Added

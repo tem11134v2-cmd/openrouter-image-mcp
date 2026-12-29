@@ -19,17 +19,16 @@ Decide by use case, not by "which is best" — there is no universal best.
 
 | Use case | Model | Why |
 |---|---|---|
-| Hero/feature for an article (default) | `nb2` | Balanced; ~$0.07; good text-in-image; fast |
-| Need 2 variations in one shot | `pro` | Returns 2 images per call; best for complex scenes |
-| Throwaway draft to compare directions | `flash` or `gpt-mini` | ~$0.04 each; iterate cheap |
-| Publication-grade photoreal final | `gpt-pro` | Highest fidelity; ~$0.22 |
-| "ChatGPT-look" stylised art | `gpt` | Distinctive polished aesthetic |
-| Clean text rendered IN the image | `nb2` / `pro` | Google's text engines beat OpenAI's |
+| Hero/feature for an article (default) | `nb2` | Balanced; ~$0.045; good text-in-image; fast |
+| Throwaway draft to compare directions | `flash` | ~$0.035 each; iterate cheap |
+| Publication-grade photoreal final | `gpt-pro` | Polished photoreal look; ~$0.05, ~40 s |
+| Product shot, transparent background | `gpt` | GPT Image 2.6; ~$0.03–0.09 |
+| Clean text rendered IN the image | `nb2` / `pro` | Short labels come out correct |
 | Diagram / wireframe with legible labels | `pro` | Best at composing readable typography |
 
 Default to `nb2` unless the user explicitly asks for higher quality or
-lower cost. Switching to `gpt-pro` triples cost — only do it when it
-matters.
+lower cost. `gpt` can cost up to twice as much as `nb2`, `gpt-pro` is
+about three times slower.
 
 ## 2. Pick the aspect ratio
 
@@ -114,19 +113,18 @@ according to Google's docs).
 - `filename_prefix` overrides the auto-slug from the prompt.
 - Multi-image responses (`pro` gives 2): files are suffixed `_2`, `_3`.
 - File extensions are detected from the API response — Nano Banana
-  returns JPEG, GPT-5 returns PNG. The tool labels them correctly.
+  returns JPEG, GPT Image returns PNG. The tool labels them correctly.
 
 ## 6. Cost awareness
 
-Per image, observed on May 2026:
+Per image, observed in December 2026:
 
 ```
-flash      ~$0.04    cheapest, lower-res
-gpt-mini   ~$0.04    cheap OpenAI option
-nb2        ~$0.07    default
-pro        ~$0.07/img, typically returns 2 (~$0.14 / call)
-gpt        ~$0.18
-gpt-pro    ~$0.22    most expensive
+flash      ~$0.035   fastest, cheapest
+pro        ~$0.04    newest Google model
+nb2        ~$0.045   default
+gpt-pro    ~$0.05    ~40 s
+gpt        ~$0.03–0.09    gpt-mini is the same model
 ```
 
 Always include `usage.cost` from the tool's response when reporting
